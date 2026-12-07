@@ -24,3 +24,8 @@ export function costUsd(model: string, usage: TokenUsage): number {
   const output = usage.output_tokens * perToken(price.output);
   return input + cacheWrite + cacheRead + output;
 }
+
+/** Upper bound for one call: every input token billed at the cache-write rate, plus the full output budget. */
+export function worstCaseCostUsd(model: string, maxInputTokens: number, maxOutputTokens: number): number {
+  return costUsd(model, { input_tokens: 0, cache_creation_input_tokens: maxInputTokens, output_tokens: maxOutputTokens });
+}

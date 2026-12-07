@@ -4,6 +4,8 @@ import { env, isAgentDisabled, LIMITS, LLM } from "@/lib/config";
 import { AskInputSchema } from "@/lib/input";
 import { AnthropicLlmClient, type LlmClient } from "@/lib/llm";
 import { logError } from "@/lib/log";
+import { worstCaseCostUsd } from "@/lib/pricing";
+import { buildSystemPrompt } from "@/lib/prompt";
 import { getStore } from "@/lib/store";
 import type { Channel, Store, TokenRecord } from "@/lib/store/types";
 
@@ -49,6 +51,20 @@ export function setDeps(deps: PipelineDeps | null): void {
   depsOverride = deps;
 }
 
+/** Longest possible prompt in characters: system prompt + question + full history with markup. */
+const MAX_PROMPT_CHARS =
+  buildSystemPrompt("x".repeat(64)).length +
+  LIMITS.questionMaxChars +
+  LIMITS.historyMaxMessages * (LIMITS.historyItemMaxChars + 64) +
+  1_000;
+/** Conservative: real text averages 3–4 characters per token. */
+const MAX_PROMPT_TOKENS = Math.ceil(MAX_PROMPT_CHARS / 2);
+
+/** Amount booked against the budget before a call: the larger of the configured cap and the model's worst case. */
+export function reservationUsd(model: string): number {
+  return Math.max(LLM.maxCallCostUsd, worstCaseCostUsd(model, MAX_PROMPT_TOKENS, LLM.maxTokens));
+}
+
 function secondsUntil(date: Date): number {
   return Math.max(1, Math.ceil((date.getTime() - Date.now()) / 1000));
 }
@@ -59,7 +75,7 @@ function rateLimited(message: string, resetAt: Date): AskOutcome {
 
 /**
  * Every channel (chat, REST, MCP, A2A) goes through this function after authentication:
- * kill switch → input validation → rate limits → cost budget → concurrency slot → answer() → spend + log.
+ * kill switch → input validation → rate limits → concurrency slot → budget reservation → answer() → spend + log.
  */
 export async function runAsk(caller: Caller, rawInput: unknown): Promise<AskOutcome> {
   if (isAgentDisabled()) {
@@ -84,20 +100,6 @@ export async function runAsk(caller: Caller, rawInput: unknown): Promise<AskOutc
   const perIp = await store.hitRateLimit(`ip:${caller.ipHash}:m`, 60, LIMITS.perIpPerMinute, 1);
   if (!perIp.allowed) return rateLimited("Too many requests from this address.", perIp.resetAt);
 
-  const e = env();
-  const spend = await store.getSpend();
-  if (
-    spend.todayUsd + LLM.maxCallCostUsd > e.BUDGET_DAILY_USD ||
-    spend.totalUsd + LLM.maxCallCostUsd > e.BUDGET_TOTAL_USD
-  ) {
-    return {
-      ok: false,
-      status: 429,
-      code: "budget_exhausted",
-      message: "The test budget for this agent is used up. Please write to Kacper: kacpermargol@gmail.com.",
-    };
-  }
-
   const slot = await store.acquireSlot(tokenKey, LIMITS.concurrentPerToken, LIMITS.slotTtlSeconds);
   if (!slot) {
     return { ok: false, status: 429, code: "too_many_concurrent", message: "Too many parallel requests for this token.", retryAfterSeconds: 2 };
@@ -105,8 +107,20 @@ export async function runAsk(caller: Caller, rawInput: unknown): Promise<AskOutc
 
   const started = Date.now();
   try {
+    // The worst-case cost is booked before the call, so parallel requests cannot overshoot the budget.
+    const e = env();
+    const reserved = reservationUsd(e.ANTHROPIC_MODEL);
+    if (!(await store.reserveSpend(reserved, e.BUDGET_DAILY_USD, e.BUDGET_TOTAL_USD))) {
+      return {
+        ok: false,
+        status: 429,
+        code: "budget_exhausted",
+        message: "The test budget for this agent is used up. Please write to Kacper: kacpermargol@gmail.com.",
+      };
+    }
+    // If the call fails, the reservation stays booked: a failed call may still have been billed.
     const result = await answer(deps, parsed.data.question, parsed.data.history);
-    await store.addSpend(result.costUsd);
+    await store.addSpend(result.costUsd - reserved);
     await store
       .logInteraction({
         tokenLabel: caller.token.label,

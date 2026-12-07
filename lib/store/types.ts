@@ -50,6 +50,12 @@ export interface Store {
   acquireSlot(key: string, max: number, ttlSeconds: number): Promise<string | null>;
   releaseSlot(slotId: string): Promise<void>;
   getSpend(): Promise<SpendStatus>;
+  /**
+   * Atomically books `usd` against today's spend if the daily and total limits still allow it.
+   * Returns false (and books nothing) when the booking would cross a limit.
+   */
+  reserveSpend(usd: number, dailyLimitUsd: number, totalLimitUsd: number): Promise<boolean>;
+  /** Adds (or, with a negative amount, gives back) spend for today. */
   addSpend(usd: number): Promise<void>;
   logInteraction(entry: InteractionLog): Promise<void>;
   /** Liveness check + retention cleanup. Returns number of deleted log rows. */

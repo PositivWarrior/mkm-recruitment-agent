@@ -81,6 +81,12 @@ export class SupabaseStore implements Store {
     return { todayUsd: Number(row?.today_usd ?? 0), totalUsd: Number(row?.total_usd ?? 0) };
   }
 
+  async reserveSpend(usd: number, dailyLimitUsd: number, totalLimitUsd: number): Promise<boolean> {
+    const { data, error } = await this.db.rpc("spend_reserve", { p_usd: usd, p_daily: dailyLimitUsd, p_total: totalLimitUsd });
+    if (error) fail("reserveSpend", error.message);
+    return data === true;
+  }
+
   async addSpend(usd: number): Promise<void> {
     const { error } = await this.db.rpc("spend_add", { p_usd: usd });
     if (error) fail("addSpend", error.message);

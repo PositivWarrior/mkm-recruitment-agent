@@ -70,6 +70,19 @@ export class MemoryStore implements Store {
     return { todayUsd: this.spendByDay.get(today) ?? 0, totalUsd: total };
   }
 
+  async reserveSpend(usd: number, dailyLimitUsd: number, totalLimitUsd: number): Promise<boolean> {
+    // Single-threaded event loop: no await between the check and the booking, so this is atomic.
+    const today = new Date(this.now()).toISOString().slice(0, 10);
+    let total = 0;
+    for (const v of this.spendByDay.values()) total += v;
+    const todayUsd = this.spendByDay.get(today) ?? 0;
+    if (todayUsd + usd > dailyLimitUsd || total + usd > totalLimitUsd) return false;
+    const next = new Map(this.spendByDay);
+    next.set(today, todayUsd + usd);
+    this.spendByDay = next;
+    return true;
+  }
+
   async addSpend(usd: number): Promise<void> {
     const today = new Date(this.now()).toISOString().slice(0, 10);
     const next = new Map(this.spendByDay);
