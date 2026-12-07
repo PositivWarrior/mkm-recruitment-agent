@@ -10,3 +10,10 @@ out/
 !.env.example
 .vercel
 *.pem
+# testy i typescript
+/coverage
+*.tsbuildinfo
+# generowane przy buildzie z knowledge/kacper.md
+lib/generated/
+# wyniki ewaluacji na żywo (mogą zawierać pełne odpowiedzi)
+eval/results/

@@ -1,0 +1,43 @@
+{
+  "name": "mkm-recruitment-agent",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "knowledge": "node scripts/build-knowledge.mjs",
+    "predev": "npm run knowledge",
+    "dev": "next dev",
+    "prebuild": "npm run knowledge",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run knowledge",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "token": "tsx --env-file=.env.local scripts/token.ts",
+    "eval": "tsx --env-file=.env.local eval/run.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "mcp-handler": "^2.5.0",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.0",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}
