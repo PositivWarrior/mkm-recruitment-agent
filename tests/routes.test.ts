@@ -7,6 +7,7 @@ import { DELETE as logout, POST as login } from "@/app/api/session/route";
 import { POST as askPost } from "@/app/api/v1/ask/route";
 import { GET as agentCardGet } from "@/app/.well-known/agent-card.json/route";
 import { GET as openApiGet } from "@/app/openapi.json/route";
+import { generateToken } from "@/lib/auth";
 import { resetEnvCache } from "@/lib/config";
 import { setDeps } from "@/lib/pipeline";
 import { addToken, BASE, FakeLlm, jsonRequest, sessionCookie, setupEnv, type TestEnv } from "./helpers";
@@ -61,10 +62,31 @@ describe("REST /api/v1/ask", () => {
 
   it("locks out an address after repeated failed authentication, even with a valid token", async () => {
     const ip = "203.0.113.7";
-    for (let i = 0; i < 20; i++) expect((await ask({ question: "x" }, "kma_wrong", { ip })).status).toBe(401);
+    for (let i = 0; i < 20; i++) expect((await ask({ question: "x" }, generateToken(), { ip })).status).toBe(401);
     const res = await ask({ question: "x" }, t.apiToken, { ip });
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("rejects malformed tokens without counting them, so they cannot fill the database", async () => {
+    const ip = "203.0.113.8";
+    for (let i = 0; i < 25; i++) expect((await ask({ question: "x" }, "kma_wrong", { ip })).status).toBe(401);
+    expect((await ask({ question: "x" }, t.apiToken, { ip })).status).toBe(200);
+  });
+
+  it("never lets parallel requests overshoot the budget", async () => {
+    vi.stubEnv("BUDGET_DAILY_USD", "0.025");
+    resetEnvCache();
+    const tokens = Array.from({ length: 6 }, () => addToken(t.store, ["api"]).token);
+    const statuses = await Promise.all(tokens.map((token) => ask({ question: "x" }, token).then((r) => r.status)));
+    expect(statuses.filter((s) => s === 200).length).toBeLessThanOrEqual(2);
+    expect(t.llm.calls.length).toBe(statuses.filter((s) => s === 200).length);
+    expect((await t.store.getSpend()).todayUsd).toBeLessThanOrEqual(0.025);
+  });
+
+  it("books the real cost, not the reservation, after a successful answer", async () => {
+    await ask({ question: "x" }, t.apiToken);
+    expect((await t.store.getSpend()).todayUsd).toBeLessThan(0.001);
   });
 
   it("validates input: empty, too long, bad JSON, wrong content type, oversized body", async () => {
@@ -170,6 +192,13 @@ describe("web chat", () => {
       expect((await login(jsonRequest("/api/session", { code: "wrong" }, { ip, headers: { origin: BASE } }))).status).toBe(401);
     }
     expect((await login(jsonRequest("/api/session", { code: t.chatToken }, { ip, headers: { origin: BASE } }))).status).toBe(429);
+  });
+
+  it("does not count successful logins, so a shared office address is not locked out", async () => {
+    const ip = "198.51.100.2";
+    for (let i = 0; i < 8; i++) {
+      expect((await login(jsonRequest("/api/session", { code: t.chatToken }, { ip, headers: { origin: BASE } }))).status).toBe(200);
+    }
   });
 
   it("answers through the same pipeline with a session cookie", async () => {
