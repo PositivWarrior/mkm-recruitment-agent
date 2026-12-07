@@ -194,6 +194,15 @@ describe("web chat", () => {
     expect((await login(jsonRequest("/api/session", { code: t.chatToken }, { ip, headers: { origin: BASE } }))).status).toBe(429);
   });
 
+  it("counts parallel guesses before checking them", async () => {
+    const ip = "198.51.100.3";
+    const statuses = await Promise.all(
+      Array.from({ length: 10 }, () => login(jsonRequest("/api/session", { code: "wrong" }, { ip, headers: { origin: BASE } })).then((r) => r.status)),
+    );
+    expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(5);
+    expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(5);
+  });
+
   it("does not count successful logins, so a shared office address is not locked out", async () => {
     const ip = "198.51.100.2";
     for (let i = 0; i < 8; i++) {

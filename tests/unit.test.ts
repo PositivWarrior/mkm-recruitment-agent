@@ -9,7 +9,7 @@ import {
   readSessionValue,
 } from "@/lib/auth";
 import { APP_TITLE } from "@/lib/config";
-import { detectInjectionSignals, trimHistory } from "@/lib/input";
+import { AskInputSchema, detectInjectionSignals, trimHistory } from "@/lib/input";
 import { knowledgeSectionIds } from "@/lib/knowledge";
 import { containsCanary, guardOutput } from "@/lib/output-guard";
 import { clientIp } from "@/lib/http";
@@ -144,6 +144,13 @@ describe("input heuristics", () => {
     expect(detectInjectionSignals("Jakie doświadczenie ma Kacper z n8n?")).toEqual([]);
   });
 
+  it("checks length after NFKC, so expanding characters cannot exceed the limits", () => {
+    const expanding = "ﷺ".repeat(200); // one code unit that NFKC turns into 18
+    expect(expanding.length).toBe(200);
+    expect(AskInputSchema.safeParse({ question: expanding }).success).toBe(false);
+    expect(AskInputSchema.safeParse({ question: "Jakie doświadczenie ma Kacper?" }).success).toBe(true);
+  });
+
   it("keeps only the last 16 history messages", () => {
     const history = Array.from({ length: 30 }, (_, i) => ({ role: "user" as const, content: String(i) }));
     const trimmed = trimHistory(history);
@@ -164,7 +171,8 @@ describe("pricing", () => {
   });
 
   it("reserves at least the configured cap, and more for expensive models", () => {
-    expect(reservationUsd("claude-haiku-5-5")).toBe(0.01);
+    expect(reservationUsd("claude-haiku-5-5")).toBeGreaterThanOrEqual(0.01);
+    expect(reservationUsd("claude-haiku-5-5")).toBeLessThan(0.02);
     expect(reservationUsd("claude-sonnet-5-5")).toBeGreaterThan(0.05);
     expect(reservationUsd("unknown-model")).toBeGreaterThan(0.05);
   });

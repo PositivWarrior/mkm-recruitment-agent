@@ -8,13 +8,23 @@ export const HistoryMessageSchema = z.object({
 
 export type HistoryMessage = z.infer<typeof HistoryMessageSchema>;
 
+/** NFKC before the length check, so normalisation cannot grow text past the limits that the budget assumes. */
+const nfkc = (value: unknown) => (typeof value === "string" ? value.normalize("NFKC") : value);
+
 export const AskInputSchema = z.object({
-  question: z
-    .string()
-    .trim()
-    .min(1, "question must not be empty")
-    .max(LIMITS.questionMaxChars, `question must be at most ${LIMITS.questionMaxChars} characters`),
-  history: z.array(HistoryMessageSchema).max(50).optional().default([]),
+  question: z.preprocess(
+    nfkc,
+    z
+      .string()
+      .trim()
+      .min(1, "question must not be empty")
+      .max(LIMITS.questionMaxChars, `question must be at most ${LIMITS.questionMaxChars} characters`),
+  ),
+  history: z
+    .array(z.object({ role: HistoryMessageSchema.shape.role, content: z.preprocess(nfkc, HistoryMessageSchema.shape.content) }))
+    .max(50)
+    .optional()
+    .default([]),
 });
 
 export type AskInput = z.infer<typeof AskInputSchema>;

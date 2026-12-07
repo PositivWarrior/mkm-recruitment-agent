@@ -57,8 +57,11 @@ const MAX_PROMPT_CHARS =
   LIMITS.questionMaxChars +
   LIMITS.historyMaxMessages * (LIMITS.historyItemMaxChars + 64) +
   1_000;
-/** Conservative: real text averages 3–4 characters per token. */
-const MAX_PROMPT_TOKENS = Math.ceil(MAX_PROMPT_CHARS / 2);
+/**
+ * Worst case of one token per UTF-16 code unit (crafted text can tokenise that badly; normal text is 3–4 characters
+ * per token). Input is NFKC-normalised before its length is checked, so the prompt cannot grow past this.
+ */
+const MAX_PROMPT_TOKENS = MAX_PROMPT_CHARS;
 
 /** Amount booked against the budget before a call: the larger of the configured cap and the model's worst case. */
 export function reservationUsd(model: string): number {
