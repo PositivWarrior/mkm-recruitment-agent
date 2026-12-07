@@ -1,0 +1,12 @@
+# prywatne materiały rekrutacji (zadanie, list, plan) — nie publikować
+private/
+# zależności i build
+node_modules/
+.next/
+out/
+# sekrety
+.env
+.env.*
+!.env.example
+.vercel
+*.pem
