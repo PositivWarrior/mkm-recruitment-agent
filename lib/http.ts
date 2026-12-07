@@ -1,14 +1,30 @@
-import { bearerFromHeaders, hashIp, readSessionValue, SESSION_COOKIE_DEV, SESSION_COOKIE_PROD, isTokenActive, verifyToken } from "@/lib/auth";
+import {
+  bearerFromHeaders,
+  hashIp,
+  isTokenActive,
+  isWellFormedToken,
+  readSessionValue,
+  SESSION_COOKIE_DEV,
+  SESSION_COOKIE_PROD,
+  verifyToken,
+} from "@/lib/auth";
 import { env, isProduction, LIMITS } from "@/lib/config";
 import { currentStore, type Failure } from "@/lib/pipeline";
 import type { TokenRecord, TokenScope } from "@/lib/store/types";
 
 export const NO_STORE = { "Cache-Control": "no-store" } as const;
 
+/**
+ * Client address for limits. On Vercel, x-real-ip / x-vercel-forwarded-for are set by the platform
+ * and cannot be supplied by the client; x-forwarded-for is the fallback for local runs.
+ * IPv6 addresses are reduced to their /64 prefix, which one user controls as a whole.
+ */
 export function clientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]!.trim();
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
+  const platform = req.headers.get("x-real-ip") ?? req.headers.get("x-vercel-forwarded-for")?.split(",")[0];
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0];
+  const ip = (platform ?? forwarded ?? "").trim() || "unknown";
+  if (!ip.includes(":")) return ip;
+  return `${ip.split(":").slice(0, 4).join(":")}::/64`;
 }
 
 export function ipHashOf(req: Request): string {
@@ -70,6 +86,10 @@ const UNAUTHORIZED: Failure = { status: 401, code: "unauthorized", message: "Mis
  * An address with too many failed attempts gets 429 before its token is even checked.
  */
 export async function authenticateBearer(req: Request, scope: TokenScope): Promise<AuthResult> {
+  // A missing or malformed token can never succeed: reject it without touching the database.
+  const raw = bearerFromHeaders(req.headers);
+  if (!raw || !isWellFormedToken(raw)) return { ok: false, failure: UNAUTHORIZED };
+
   const store = currentStore();
   const failKey = `authfail:${ipHashOf(req)}`;
   const lockout = await store.hitRateLimit(failKey, LIMITS.authFailureWindowSeconds, LIMITS.authFailuresPerWindow, 0);
@@ -84,8 +104,7 @@ export async function authenticateBearer(req: Request, scope: TokenScope): Promi
       },
     };
   }
-  const raw = bearerFromHeaders(req.headers);
-  const token = raw ? await verifyToken(store, raw, scope) : null;
+  const token = await verifyToken(store, raw, scope);
   if (!token) {
     await store.hitRateLimit(failKey, LIMITS.authFailureWindowSeconds, LIMITS.authFailuresPerWindow, 1);
     return { ok: false, failure: UNAUTHORIZED };

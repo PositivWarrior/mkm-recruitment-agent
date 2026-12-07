@@ -14,7 +14,14 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 function rpcFailure(id: unknown, failure: Failure): Response {
-  const code = failure.status === 429 ? RPC_ERRORS.rateLimited : failure.status === 400 ? RPC_ERRORS.invalidParams : RPC_ERRORS.accessDenied;
+  const code =
+    failure.status === 429
+      ? RPC_ERRORS.rateLimited
+      : failure.status === 400
+        ? RPC_ERRORS.invalidParams
+        : failure.status >= 500
+          ? RPC_ERRORS.internal
+          : RPC_ERRORS.accessDenied;
   return Response.json(rpcError(id, code, `${failure.code}: ${failure.message}`), {
     status: failure.status,
     headers: failureHeaders(failure),

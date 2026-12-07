@@ -18,7 +18,9 @@ export async function POST(req: Request): Promise<Response> {
   if (!isSameOrigin(req)) return errorResponse({ status: 403, code: "forbidden", message: "Cross-site request rejected." });
 
   const store = currentStore();
-  const attempts = await store.hitRateLimit(`login:${ipHashOf(req)}`, LIMITS.loginWindowSeconds, LIMITS.loginAttemptsPerWindow, 1);
+  const failKey = `login:${ipHashOf(req)}`;
+  // Only failed logins count, so people behind one shared address do not lock each other out.
+  const attempts = await store.hitRateLimit(failKey, LIMITS.loginWindowSeconds, LIMITS.loginAttemptsPerWindow, 0);
   if (!attempts.allowed) {
     const retry = Math.max(1, Math.ceil((attempts.resetAt.getTime() - Date.now()) / 1000));
     return errorResponse({ status: 429, code: "too_many_attempts", message: "Too many login attempts. Try again later.", retryAfterSeconds: retry });
@@ -30,7 +32,10 @@ export async function POST(req: Request): Promise<Response> {
   if (!parsed.success) return errorResponse({ status: 400, code: "invalid_input", message: "Access code is required." });
 
   const token = await verifyToken(store, parsed.data.code, "chat");
-  if (!token) return errorResponse({ status: 401, code: "invalid_code", message: "Invalid or expired access code." });
+  if (!token) {
+    await store.hitRateLimit(failKey, LIMITS.loginWindowSeconds, LIMITS.loginAttemptsPerWindow, 1);
+    return errorResponse({ status: 401, code: "invalid_code", message: "Invalid or expired access code." });
+  }
 
   return Response.json(
     { ok: true },
