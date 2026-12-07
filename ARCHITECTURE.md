@@ -56,5 +56,5 @@ Haiku 5.5 costs $0.10 / $0.50 per million input/output tokens. With the knowledg
 
 ## Tests
 
-- `npm test`: 57 unit and route tests with a fake model (auth, scopes, lockout, limits, budget, kill switch, guard, MCP, A2A, health).
+- `npm test`: 59 unit and route tests with a fake model (auth, scopes, lockout, limits, budget, kill switch, guard, MCP, A2A, health).
 - `npm run eval`: 44 control questions against the real model: facts (≥95%), unknown, privacy, injections and off-topic (100%).
