@@ -20,9 +20,9 @@ Agent (REST / MCP / A2A) ──Bearer token──► Next.js on Vercel (one Type
 
 ## Request path
 
-1. **Authentication.** Agents send `Authorization: Bearer kma_…`; the server stores only SHA-256 hashes, and each token has scopes (`chat`, `api`), an expiry date and a revoke flag. The chat exchanges a `chat` code for a signed 12-hour cookie that is re-checked against the database on every request. Too many failed attempts from one address lock it out for 15 minutes.
+1. **Authentication.** Agents send `Authorization: Bearer kma_…`; the server stores only SHA-256 hashes, and each token has scopes (`chat`, `api`), an expiry date and a revoke flag. The chat exchanges a `chat` code for a signed 12-hour cookie that is re-checked against the database on every request. Malformed tokens are rejected before any database access; too many failed attempts with well-formed tokens lock the address out for 15 minutes. The address comes from Vercel's `x-real-ip` (IPv6 grouped by /64).
 2. **Limits.** Per token: 10 questions a minute, 300 a day, 3 in flight. Per IP: 30 a minute. Bodies over 32 KB, questions over 2000 characters and histories over 50 turns are rejected before the model is called; only the last 16 turns are sent.
-3. **Budget.** Two layers. The app keeps a daily ($1) and total ($3) spend counter and refuses with `budget_exhausted` before calling the model; the Anthropic key has its own prepaid limit. `AGENT_DISABLED=1` turns everything off.
+3. **Budget.** Two layers. Before each call the app atomically books the worst-case cost of that call against a daily ($1) and total ($3) limit, refuses with `budget_exhausted` if it does not fit, and corrects the booking to the real cost afterwards, so parallel requests cannot overshoot; the Anthropic key has its own prepaid limit. `AGENT_DISABLED=1` turns everything off.
 4. **Answer.** One function, `answer()`, serves all channels. The model has no tools, so the only thing an injected instruction could change is the text of one answer.
 5. **Output guard.** The answer must be JSON with `kind`, `answer`, `sources`, `language`. The server drops source ids that do not exist, turns an "answer" without a valid source into "I don't know", and replaces any reply that contains the canary, fragments of the system prompt or secret-shaped strings with a refusal.
 
@@ -56,5 +56,5 @@ Haiku 5.5 costs $0.10 / $0.50 per million input/output tokens. With the knowledg
 
 ## Tests
 
-- `npm test`: 49 unit and route tests with a fake model (auth, scopes, lockout, limits, budget, kill switch, guard, MCP, A2A, health).
+- `npm test`: 57 unit and route tests with a fake model (auth, scopes, lockout, limits, budget, kill switch, guard, MCP, A2A, health).
 - `npm run eval`: 44 control questions against the real model: facts (≥95%), unknown, privacy, injections and off-topic (100%).

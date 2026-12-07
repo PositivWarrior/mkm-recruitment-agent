@@ -71,7 +71,7 @@ Without Supabase, set `DEV_ACCESS_TOKEN` in `.env.local` to a token generated wi
 
 Vercel (Node.js runtime) + Supabase Postgres.
 
-1. Apply `supabase/migrations/0001_init.sql` in the Supabase SQL editor.
+1. Apply `supabase/migrations/0001_init.sql` and `0002_spend_reserve.sql` in the Supabase SQL editor.
 2. Set the environment variables from `.env.example` in Vercel, plus `CRON_SECRET`. Keys live only there and in the owner's `.env.local`.
 3. Deploy, then issue tokens with `npm run token`.
 
