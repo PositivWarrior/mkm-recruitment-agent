@@ -9,7 +9,7 @@ import {
   verifyToken,
 } from "@/lib/auth";
 import { env, isProduction, LIMITS } from "@/lib/config";
-import { currentStore, type Failure } from "@/lib/pipeline";
+import { currentStore, secondsUntil, type Failure } from "@/lib/pipeline";
 import type { TokenRecord, TokenScope } from "@/lib/store/types";
 
 export const NO_STORE = { "Cache-Control": "no-store" } as const;
@@ -24,7 +24,17 @@ export function clientIp(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0];
   const ip = (platform ?? forwarded ?? "").trim() || "unknown";
   if (!ip.includes(":")) return ip;
-  return `${ip.split(":").slice(0, 4).join(":")}::/64`;
+  if (ip.includes(".")) return ip.slice(ip.lastIndexOf(":") + 1); // IPv4-mapped, e.g. ::ffff:198.51.100.9
+  return ipv6Prefix64(ip.split("%")[0]);
+}
+
+/** First four groups of an IPv6 address in one canonical form, so every address of a /64 maps to the same key. */
+function ipv6Prefix64(ip: string): string {
+  const [head, tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
 export function ipHashOf(req: Request): string {
@@ -100,7 +110,7 @@ export async function authenticateBearer(req: Request, scope: TokenScope): Promi
         status: 429,
         code: "too_many_failed_attempts",
         message: "Too many failed authentication attempts. Try again later.",
-        retryAfterSeconds: Math.max(1, Math.ceil((lockout.resetAt.getTime() - Date.now()) / 1000)),
+        retryAfterSeconds: secondsUntil(lockout.resetAt),
       },
     };
   }
@@ -135,8 +145,12 @@ export async function authenticateSession(req: Request): Promise<AuthResult> {
   return { ok: true, token };
 }
 
-/** Cookie-authenticated POSTs must come from our own origin (on top of SameSite=Strict). */
-export function isSameOrigin(req: Request): boolean {
+/** Cookie-authenticated requests must come from our own origin (on top of SameSite=Strict). */
+export function rejectCrossSite(req: Request): Response | null {
+  return isSameOrigin(req) ? null : errorResponse({ status: 403, code: "forbidden", message: "Cross-site request rejected." });
+}
+
+function isSameOrigin(req: Request): boolean {
   const origin = req.headers.get("origin");
   if (!origin) return req.headers.get("sec-fetch-site") !== "cross-site";
   try {

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { APP_TITLE, LIMITS } from "@/lib/config";
+import { APP_TITLE } from "@/lib/config";
 import type { AskOutcome } from "@/lib/pipeline";
 
 /**
@@ -42,7 +42,6 @@ export const RPC_ERRORS = {
   methodNotFound: -32601,
   invalidParams: -32602,
   internal: -32603,
-  unsupportedOperation: -32004,
   versionNotSupported: -32009,
   /** Server-defined: authentication, rate limit or budget. */
   accessDenied: -32001,
@@ -55,7 +54,7 @@ export function requestedVersion(headers: Headers): string {
 }
 
 export function extractQuestion(params: unknown): { ok: true; question: string; contextId?: string } | { ok: false; message: string } {
-  const parsed = z.object({ message: MessageSchema }).passthrough().safeParse(params);
+  const parsed = z.object({ message: MessageSchema }).safeParse(params);
   if (!parsed.success) return { ok: false, message: "params.message with at least one text part is required" };
   const text = parsed.data.message.parts
     .filter((p) => typeof p.text === "string" && (p.kind === undefined || p.kind === "text"))
@@ -63,7 +62,6 @@ export function extractQuestion(params: unknown): { ok: true; question: string; 
     .join("\n")
     .trim();
   if (!text) return { ok: false, message: "message must contain a text part" };
-  if (text.length > LIMITS.questionMaxChars) return { ok: false, message: `text must be at most ${LIMITS.questionMaxChars} characters` };
   return { ok: true, question: text, contextId: parsed.data.message.contextId };
 }
 

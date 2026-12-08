@@ -7,6 +7,8 @@ export const LIMITS = {
   questionMaxChars: 2000,
   historyMaxMessages: 16, // 8 exchanges
   historyItemMaxChars: 4000,
+  /** Longest history a client may send; only the last historyMaxMessages reach the model. */
+  historyMaxItems: 50,
   bodyMaxBytes: 32 * 1024,
   perTokenPerMinute: 10,
   perTokenPerDay: 300,
@@ -42,7 +44,7 @@ const EnvSchema = z.object({
   BUDGET_DAILY_USD: z.coerce.number().positive().default(1),
   BUDGET_TOTAL_USD: z.coerce.number().positive().default(3),
   AGENT_DISABLED: z.string().optional(),
-  APP_URL: z.string().url().default("http://localhost:3000"),
+  APP_URL: z.string().url().default("http://localhost:3000").transform((url) => url.replace(/\/$/, "")),
   CRON_SECRET: z.string().optional(),
   /** Local development only: a token accepted by the in-memory store when Supabase is not configured. */
   DEV_ACCESS_TOKEN: z.string().optional(),

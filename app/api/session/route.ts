@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { createSessionValue, verifyToken } from "@/lib/auth";
 import { env, isProduction, LIMITS } from "@/lib/config";
-import { errorResponse, ipHashOf, isSameOrigin, NO_STORE, readJsonBody, sessionCookieName } from "@/lib/http";
-import { currentStore } from "@/lib/pipeline";
+import { errorResponse, ipHashOf, NO_STORE, readJsonBody, rejectCrossSite, sessionCookieName } from "@/lib/http";
+import { currentStore, secondsUntil } from "@/lib/pipeline";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,8 @@ function cookie(value: string, maxAgeSeconds: number): string {
 
 /** Login to the web chat with an access code (a token with the "chat" scope). */
 export async function POST(req: Request): Promise<Response> {
-  if (!isSameOrigin(req)) return errorResponse({ status: 403, code: "forbidden", message: "Cross-site request rejected." });
+  const crossSite = rejectCrossSite(req);
+  if (crossSite) return crossSite;
 
   const store = currentStore();
   const failKey = `login:${ipHashOf(req)}`;
@@ -23,8 +24,12 @@ export async function POST(req: Request): Promise<Response> {
   // a successful login gives its count back, so people behind one shared address do not lock each other out.
   const attempts = await store.hitRateLimit(failKey, LIMITS.loginWindowSeconds, LIMITS.loginAttemptsPerWindow, 1);
   if (!attempts.allowed) {
-    const retry = Math.max(1, Math.ceil((attempts.resetAt.getTime() - Date.now()) / 1000));
-    return errorResponse({ status: 429, code: "too_many_attempts", message: "Too many login attempts. Try again later.", retryAfterSeconds: retry });
+    return errorResponse({
+      status: 429,
+      code: "too_many_attempts",
+      message: "Too many login attempts. Try again later.",
+      retryAfterSeconds: secondsUntil(attempts.resetAt),
+    });
   }
 
   const body = await readJsonBody(req, 1024);
@@ -45,6 +50,7 @@ export async function POST(req: Request): Promise<Response> {
 
 /** Logout. */
 export async function DELETE(req: Request): Promise<Response> {
-  if (!isSameOrigin(req)) return errorResponse({ status: 403, code: "forbidden", message: "Cross-site request rejected." });
+  const crossSite = rejectCrossSite(req);
+  if (crossSite) return crossSite;
   return Response.json({ ok: true }, { headers: { ...NO_STORE, "Set-Cookie": cookie("", 0) } });
 }

@@ -24,6 +24,11 @@ export interface Caller {
   channel: Channel;
 }
 
+/** The answer fields every channel returns to the caller (cost, flags and guard details stay internal). */
+export function publicAnswer(r: AnswerResult) {
+  return { answer: r.answer, sources: r.sources, known: r.known, kind: r.kind, language: r.language };
+}
+
 export interface PipelineDeps extends AnswerDeps {
   store: Store;
 }
@@ -31,7 +36,7 @@ export interface PipelineDeps extends AnswerDeps {
 let depsOverride: PipelineDeps | null = null;
 let llmInstance: LlmClient | null = null;
 
-export function getDeps(): PipelineDeps {
+function getDeps(): PipelineDeps {
   if (depsOverride) return depsOverride;
   const e = env();
   if (!llmInstance) {
@@ -68,7 +73,7 @@ export function reservationUsd(model: string): number {
   return Math.max(LLM.maxCallCostUsd, worstCaseCostUsd(model, MAX_PROMPT_TOKENS, LLM.maxTokens));
 }
 
-function secondsUntil(date: Date): number {
+export function secondsUntil(date: Date): number {
   return Math.max(1, Math.ceil((date.getTime() - Date.now()) / 1000));
 }
 

@@ -22,12 +22,10 @@ export const AskInputSchema = z.object({
   ),
   history: z
     .array(z.object({ role: HistoryMessageSchema.shape.role, content: z.preprocess(nfkc, HistoryMessageSchema.shape.content) }))
-    .max(50)
+    .max(LIMITS.historyMaxItems)
     .optional()
     .default([]),
 });
-
-export type AskInput = z.infer<typeof AskInputSchema>;
 
 /** Server-side trim: only the most recent exchanges reach the model. */
 export function trimHistory(history: HistoryMessage[]): HistoryMessage[] {

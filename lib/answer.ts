@@ -26,7 +26,7 @@ function systemPrompt(canary: string): string {
 }
 
 /** Guesses the reply language for server-generated messages when the model gave none. */
-export function guessLanguage(text: string): "pl" | "en" {
+function guessLanguage(text: string): "pl" | "en" {
   return /[ąćęłńóśźż]|\b(jak|czy|ile|gdzie|jakie|jaki|kiedy|co|dlaczego|ma|jest)\b/i.test(text) ? "pl" : "en";
 }
 
@@ -45,22 +45,21 @@ export async function answer(deps: AnswerDeps, question: string, history: Histor
 
   if (result.status !== "ok") {
     const language = guessLanguage(question);
-    const kind = result.status === "refusal" ? "declined" : "unknown";
-    const text =
-      result.status === "refusal"
-        ? templateAnswer("blocked", language)
-        : language === "pl"
-          ? "Nie udało mi się przygotować poprawnej odpowiedzi. Spróbuj zadać pytanie inaczej."
-          : "I could not produce a valid answer. Please rephrase the question.";
+    const refused = result.status === "refusal";
+    const text = refused
+      ? templateAnswer("blocked", language)
+      : language === "pl"
+        ? "Nie udało mi się przygotować poprawnej odpowiedzi. Spróbuj zadać pytanie inaczej."
+        : "I could not produce a valid answer. Please rephrase the question.";
     return {
-      kind,
+      kind: refused ? "declined" : "unknown",
       answer: text,
       sources: [],
       known: false,
       language,
       guardFlags: [],
       costUsd: cost,
-      flags: [...flags, `llm:${result.status === "refusal" ? "refusal" : result.reason}`],
+      flags: [...flags, `llm:${refused ? "refusal" : result.reason}`],
     };
   }
 

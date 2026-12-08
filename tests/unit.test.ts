@@ -215,4 +215,13 @@ describe("client address", () => {
     expect(clientIp(req({ "x-forwarded-for": "1.2.3.4, 10.0.0.1" }))).toBe("1.2.3.4");
     expect(clientIp(req({ "x-real-ip": "2001:db8:aa:bb:1:2:3:4" }))).toBe("2001:db8:aa:bb::/64");
   });
+
+  it("groups compressed IPv6 addresses of one /64 together and unwraps IPv4-mapped ones", () => {
+    const ip = (value: string) => clientIp(new Request("http://x/", { headers: { "x-real-ip": value } }));
+    expect(ip("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(ip("2001:DB8:0:0:ffff::2")).toBe(ip("2001:db8::1"));
+    expect(ip("2001:db8:0:1::1")).not.toBe(ip("2001:db8::1"));
+    expect(ip("::1")).toBe("0:0:0:0::/64");
+    expect(ip("::ffff:198.51.100.9")).toBe("198.51.100.9");
+  });
 });

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { env, LIMITS } from "@/lib/config";
+import { NO_STORE } from "@/lib/http";
 import { logError } from "@/lib/log";
 import { currentStore } from "@/lib/pipeline";
 
@@ -20,12 +21,12 @@ function isCron(req: Request): boolean {
  * and deletes interaction logs older than the retention period.
  */
 export async function GET(req: Request): Promise<Response> {
-  if (!isCron(req)) return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  if (!isCron(req)) return Response.json({ ok: true }, { headers: NO_STORE });
   try {
     const deleted = await currentStore().maintenance(LIMITS.logRetentionDays);
-    return Response.json({ ok: true, purged: deleted }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ ok: true, purged: deleted }, { headers: NO_STORE });
   } catch (error: unknown) {
     logError("maintenance failed", error);
-    return Response.json({ ok: false }, { status: 500, headers: { "Cache-Control": "no-store" } });
+    return Response.json({ ok: false }, { status: 500, headers: NO_STORE });
   }
 }

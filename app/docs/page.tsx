@@ -27,7 +27,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 export default function DocsPage() {
-  const base = env().APP_URL.replace(/\/$/, "");
+  const base = env().APP_URL;
 
   return (
     <main className="mx-auto max-w-3xl space-y-10 px-5 py-10 md:px-8 md:py-14">

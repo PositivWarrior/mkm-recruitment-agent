@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { LIMITS } from "@/lib/config";
 import type { Store, TokenRecord, TokenScope } from "@/lib/store/types";
 
-export const TOKEN_PREFIX = "kma_";
+const TOKEN_PREFIX = "kma_";
 const TOKEN_FORMAT = /^kma_[A-Za-z0-9_-]{43}$/;
 
 export function generateToken(): string {

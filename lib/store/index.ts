@@ -33,8 +33,3 @@ export function getStore(): Store {
   instance = memory;
   return instance;
 }
-
-/** For tests only. */
-export function setStore(store: Store | null): void {
-  instance = store;
-}
