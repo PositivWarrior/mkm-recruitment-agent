@@ -43,6 +43,20 @@ export default function DocsPage() {
         </p>
       </header>
 
+      <Section id="access" title="Dostęp">
+        <ul className="list-disc space-y-1.5 pl-5 text-[15px]">
+          <li>Token dostajesz od Kacpra linkiem jednorazowym. Ma datę ważności i Kacper może go w każdej chwili unieważnić.</li>
+          <li>
+            Ten sam token działa jako kod dostępu do czatu na{" "}
+            <Link className="underline underline-offset-4" href="/">
+              stronie głównej
+            </Link>{" "}
+            i jako klucz do REST, MCP i A2A.
+          </li>
+          <li>Odpowiedzi powstają wyłącznie z materiałów zatwierdzonych przez Kacpra; każda wskazuje sekcję źródła.</li>
+        </ul>
+      </Section>
+
       <Section id="rest" title="REST">
         <p className="text-[15px]">
           <code className="font-mono">POST {base}/api/v1/ask</code>. Specyfikacja:{" "}
@@ -126,8 +140,21 @@ export default function DocsPage() {
           </li>
           <li>Twardy budżet kosztów modelu; po jego wyczerpaniu 429 z kodem budget_exhausted.</li>
           <li>
-            Błędy REST: <code className="font-mono">{`{"error":{"code","message"}}`}</code> z kodami 400, 401, 413, 415,
-            429 (z Retry-After), 502, 503.
+            Błędy REST mają postać <code className="font-mono">{`{"error":{"code","message"}}`}</code>:
+            <ul className="mt-1.5 list-[circle] space-y-1 pl-5 text-sm">
+              <li>400 invalid_input, invalid_json: złe pytanie, historia lub JSON</li>
+              <li>401 unauthorized: brak tokena albo token zły, wygasły lub unieważniony</li>
+              <li>413 payload_too_large, 415 unsupported_media_type</li>
+              <li>
+                429 rate_limited, too_many_concurrent, too_many_failed_attempts, budget_exhausted (nagłówek Retry-After
+                mówi, kiedy ponowić)
+              </li>
+              <li>502 upstream_error: problem po stronie dostawcy modelu; 503 agent_disabled: agent wyłączony</li>
+            </ul>
+          </li>
+          <li>
+            MCP zwraca błędy narzędzia jako <code className="font-mono">isError: true</code>; A2A jako błędy JSON-RPC
+            (-32001 brak dostępu, -32029 limit, -32602 złe parametry, -32603 błąd wewnętrzny).
           </li>
           <li>Wiele nieudanych prób uwierzytelnienia z jednego adresu daje czasową blokadę (429).</li>
         </ul>
